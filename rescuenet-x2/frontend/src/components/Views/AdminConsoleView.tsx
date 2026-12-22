@@ -6,7 +6,10 @@ import { ROLE_LABEL } from '../../auth/access';
 import { useAuth } from '../../auth/AuthContext';
 import { cleanMessage, toast } from '../../lib/toast';
 
-const STAFF_ROLES: Role[] = ['ADMIN', 'COMMANDER', 'OPERATOR', 'RESCUE_OFFICER'];
+// Administrators create public accounts only. Staff, administrator and developer accounts cannot be created or have
+// their password set from here (that would hand the administrator their authority); see docs/security/S2_SESSIONS.md.
+const CREATABLE_ROLES: Role[] = ['CITIZEN', 'VOLUNTEER'];
+const PUBLIC_ROLE_SET = new Set<Role>(['CITIZEN', 'VOLUNTEER']);
 
 interface Props {
   /** Commanders get the audit log only. Administrators also manage accounts. */
@@ -24,10 +27,12 @@ export const AdminConsoleView: React.FC<Props> = ({ canManageUsers, teams }) => 
   const [filter, setFilter] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [showCreate, setShowCreate] = useState(false);
+  const [teamOptions, setTeamOptions] = useState<{ id: string; name: string }[]>([]);
 
   const load = useCallback(async () => {
     try {
       if (canManageUsers) {
+        setTeamOptions((await api.getTeamOptions()).items);
         setUsers((await api.getUsers()).items);
         setDiag(await api.getDiagnostics());
       }
@@ -65,7 +70,7 @@ export const AdminConsoleView: React.FC<Props> = ({ canManageUsers, teams }) => 
     <div className="admin-console">
       <div className="view-header">
         <div>
-          <h2>{canManageUsers ? 'Admin Console' : 'Audit Log'}</h2>
+          <h1>{canManageUsers ? 'Admin Console' : 'Audit Log'}</h1>
           <p>{canManageUsers ? 'Manage accounts and review who did what.' : 'Who did what, and when.'}</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -74,7 +79,7 @@ export const AdminConsoleView: React.FC<Props> = ({ canManageUsers, teams }) => 
           </button>
           {canManageUsers && tab === 'users' && (
             <button className="btn-primary" onClick={() => setShowCreate(true)}>
-              <UserPlus size={14} /> New staff account
+              <UserPlus size={14} /> New public account
             </button>
           )}
         </div>
@@ -115,6 +120,7 @@ export const AdminConsoleView: React.FC<Props> = ({ canManageUsers, teams }) => 
                   <th>ROLE</th>
                   <th>TEAM / VOLUNTEER</th>
                   <th>STATUS</th>
+                  <th>MFA</th>
                   <th>ACTIONS</th>
                 </tr>
               </thead>
@@ -132,9 +138,26 @@ export const AdminConsoleView: React.FC<Props> = ({ canManageUsers, teams }) => 
                       <span className={`status-pill ${u.is_active ? 'pill-active' : 'pill-muted'}`}>{u.is_active ? 'ACTIVE' : 'DISABLED'}</span>
                     </td>
                     <td>
+                      <span className="text-xs">{u.mfa_enabled ? 'On' : u.mfa_required ? 'Required, not set up' : 'Off'}</span>
+                    </td>
+                    <td>
                       <div className="action-button-group">
-                        <button className="btn-secondary btn-xs" onClick={() => resetPassword(u)}>
-                          Reset password
+                        {PUBLIC_ROLE_SET.has(u.role) ? (
+                          <button className="btn-secondary btn-xs" onClick={() => resetPassword(u)}>
+                            Reset password
+                          </button>
+                        ) : (
+                          <span className="text-xs text-muted" title="Staff passwords can only be changed by their owner or, for a lock-out, by a server operator.">
+                            Owner-controlled
+                          </span>
+                        )}
+                        <button
+                          className="btn-secondary btn-xs"
+                          disabled={u.id === me?.id}
+                          title="End every session of this account"
+                          onClick={() => api.revokeUserSessions(u.id).then((r) => toast.success(r.message)).catch((e) => toast.error(cleanMessage(e)))}
+                        >
+                          Sign out everywhere
                         </button>
                         <button
                           className="btn-secondary btn-xs"
@@ -237,13 +260,13 @@ export const AdminConsoleView: React.FC<Props> = ({ canManageUsers, teams }) => 
         </div>
       )}
 
-      {showCreate && <CreateUserModal teams={teams} onClose={() => setShowCreate(false)} onCreated={() => { setShowCreate(false); load(); }} />}
+      {showCreate && <CreateUserModal teams={teamOptions.length ? teamOptions : teams} onClose={() => setShowCreate(false)} onCreated={() => { setShowCreate(false); load(); }} />}
     </div>
   );
 };
 
-const CreateUserModal: React.FC<{ teams: RescueTeam[]; onClose: () => void; onCreated: () => void }> = ({ teams, onClose, onCreated }) => {
-  const [role, setRole] = useState<Role>('OPERATOR');
+const CreateUserModal: React.FC<{ teams: { id: string; name: string }[]; onClose: () => void; onCreated: () => void }> = ({ teams, onClose, onCreated }) => {
+  const [role, setRole] = useState<Role>('CITIZEN');
   const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
@@ -274,16 +297,21 @@ const CreateUserModal: React.FC<{ teams: RescueTeam[]; onClose: () => void; onCr
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-box" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h3>New staff account</h3>
+          <h3>New public account</h3>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
             ✕
           </button>
         </div>
         <form onSubmit={submit} className="login-form" style={{ padding: 16 }}>
+          <div className="form-notice form-notice-info">
+            Staff, administrator and developer accounts are not created here: an administrator must not choose another
+            person's operational credentials. They are provisioned by a server operator (see the S2 notes) until owner-controlled
+            invitations are available.
+          </div>
           <label>
             Role
             <select className="select-input" value={role} onChange={(e) => setRole(e.target.value as Role)}>
-              {STAFF_ROLES.map((r) => (
+              {CREATABLE_ROLES.map((r) => (
                 <option key={r} value={r}>
                   {ROLE_LABEL[r]}
                 </option>
@@ -299,7 +327,7 @@ const CreateUserModal: React.FC<{ teams: RescueTeam[]; onClose: () => void; onCr
             <input value={username} onChange={(e) => setUsername(e.target.value)} autoCapitalize="none" required />
           </label>
           <label>
-            Temporary password
+            Initial password
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
             <span className="field-help">At least 8 characters, mixing letters with numbers or symbols. Ask them to change it at first sign-in.</span>
           </label>
@@ -309,7 +337,7 @@ const CreateUserModal: React.FC<{ teams: RescueTeam[]; onClose: () => void; onCr
               <select className="select-input" value={teamId} onChange={(e) => setTeamId(e.target.value)}>
                 {teams.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.name} ({t.callsign})
+                    {t.name}
                   </option>
                 ))}
               </select>

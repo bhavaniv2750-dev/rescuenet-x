@@ -5,9 +5,9 @@ import uuid
 from fastapi.testclient import TestClient
 
 from app.main import app
-from tests.conftest import sign_in
+from tests.conftest import DEMO_PASSWORD, sign_in
 
-PW = "Rescue@2026"
+PW = DEMO_PASSWORD
 
 
 def fresh(username=None):
@@ -145,21 +145,23 @@ def test_rescue_officer_can_only_update_their_own_teams_missions():
     assert r.status_code == 403  # officers cannot set non-field states
 
 
-def test_admin_can_manage_users_but_not_lock_themselves_out():
+def test_admin_can_manage_public_accounts_but_not_lock_themselves_out():
+    """S2: administrators manage citizen/volunteer accounts. Staff accounts are not admin-provisioned any more (see
+    tests/test_privileged_escalation.py), so this uses a citizen account."""
     admin = fresh("admin")
-    name = f"staff{uuid.uuid4().hex[:6]}"
-    r = admin.post("/api/auth/users", json={"role": "OPERATOR", "username": name, "full_name": "New Operator",
+    name = f"cit{uuid.uuid4().hex[:6]}"
+    r = admin.post("/api/auth/users", json={"role": "CITIZEN", "username": name, "full_name": "New Citizen",
                                             "password": "Strong#Pass1"})
     assert r.status_code == 201
     uid = r.json()["id"]
-    assert login(TestClient(app), "operations", name, "Strong#Pass1").status_code == 200
+    assert login(TestClient(app), "public", name, "Strong#Pass1").status_code == 200
     assert admin.patch(f"/api/auth/users/{uid}", json={"is_active": False}).status_code == 200
-    assert login(TestClient(app), "operations", name, "Strong#Pass1").status_code == 403
+    assert login(TestClient(app), "public", name, "Strong#Pass1").status_code == 403
     my_id = admin.get("/api/auth/me").json()["id"]
     assert admin.patch(f"/api/auth/users/{my_id}", json={"is_active": False}).status_code == 409
-    # officers need a team
+    # staff accounts, officers included, can no longer be created by an administrator
     assert admin.post("/api/auth/users", json={"role": "RESCUE_OFFICER", "username": f"o{uuid.uuid4().hex[:6]}",
-                      "full_name": "No Team", "password": "Strong#Pass1"}).status_code == 422
+                      "full_name": "No Team", "password": "Strong#Pass1"}).status_code == 403
 
 
 def test_changing_password_requires_the_current_one():
@@ -185,5 +187,30 @@ def test_diagnostics_is_admin_only_and_reports_warnings():
     body = fresh("admin").get("/api/diagnostics/").json()
     assert body["database"]["tables"]["users"] >= 6
     assert body["flood_model"]["loaded"] is True
-    assert any("documented demo password" in w for w in body["warnings"])
+    assert any("development-fixture (demo) account" in w for w in body["warnings"])   # S5: no shared demo password exists; fixtures are flagged instead
     assert "jwt_secret_from_env" in body["auth"] and "secret" not in str(body["auth"]).lower().replace("jwt_secret_from_env", "")
+
+
+# ---- F1: the sign-in form no longer asks for a portal ("auto" derives it from the verified account)
+
+def test_login_without_a_portal_signs_each_role_in_and_still_requires_the_password():
+    for username in ("citizen", "volunteer"):
+        r = TestClient(app).post("/api/auth/login", json={"username": username, "password": PW})
+        assert r.status_code == 200, (username, r.text)
+    for username in ("citizen", "commander", "admin"):
+        bad = TestClient(app).post("/api/auth/login", json={"username": username, "password": "wrong-password-1"})
+        assert bad.status_code == 401
+        assert bad.json()["detail"] == "Wrong username or password"          # same generic answer, no portal or role hint
+
+
+def test_login_auto_portal_leaves_privileged_accounts_behind_mfa():
+    r = TestClient(app).post("/api/auth/login", json={"username": "commander", "password": PW, "portal": "auto"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body.get("status") == "mfa_required" or body["user"]["auth_state"] == "MFA_ENROLLMENT_PENDING"
+    assert body.get("user", {}).get("permissions", []) == []
+
+
+def test_an_explicit_wrong_portal_is_still_refused():
+    r = TestClient(app).post("/api/auth/login", json={"portal": "admin", "username": "citizen", "password": PW})
+    assert r.status_code == 403 and "public" in r.json()["detail"]

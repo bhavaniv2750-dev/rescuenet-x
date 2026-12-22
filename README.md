@@ -56,6 +56,16 @@ The system supports the workflow from **flood-risk assessment → incident verif
 
 ---
 
+## 🔐 Sign-In Portals and Accounts
+
+The sign-in experience separates citizen and volunteer accounts from staff accounts. Visitors can also read public information and report an emergency without signing in.
+
+- Citizens and volunteers can register themselves. Volunteers must be verified by staff before being assigned to a rescue.
+- Operator, commander, rescue officer, admin, and developer accounts are created by invitation. The first administrator is bootstrapped on the server with `backend/scripts/bootstrap_admin.py`; staff invitations are managed with `backend/scripts/account_admin.py`.
+- Invited users choose their own password, verify their contact address, and enroll in multi-factor authentication before using protected functions.
+- Sessions support server-side revocation and rotating refresh tokens. Authentication, account, and operational actions are recorded for audit.
+- A commander approval gate remains required for incidents involving 5 or more people or with HIGH or CRITICAL severity.
+
 ## 🔄 Incident Workflow
 
 ```text
@@ -354,11 +364,16 @@ The `.env` file is intentionally ignored by Git.
 
 ## 👤 Demo Accounts
 
-Demo accounts can be enabled for local development/testing with:
+Demo accounts are for local development only. On an empty database, they can be seeded by setting:
 
 ```text
+RESCUENET_ENV=development
 SEED_DEMO_USERS=true
 ```
+
+Set `DEMO_USER_PASSWORD` to choose a development password; if it is unset, a random password is printed once when the accounts are created. Production refuses to start with demo-user seeding enabled.
+
+Databases created by older versions may still contain previously seeded demo accounts. Disable those accounts with `python scripts/disable_demo_accounts.py` from the `backend` directory (dry run by default).
 
 Supported roles include:
 
@@ -370,17 +385,6 @@ Commander
 Rescue Officer
 Admin
 ```
-
-Demo credentials should only be used for development/testing.
-
-Before any real deployment:
-
-- Disable demo-user seeding.
-- Change default credentials.
-- Configure secure secrets.
-- Use appropriate production authentication and secret management.
-
----
 
 ## 🧪 Testing
 
@@ -441,6 +445,8 @@ Current limitations include:
 - The local AI supervisor depends on Ollama when available and uses deterministic rules as fallback.
 - SQLite is suitable for development and smaller deployments but may need replacement for large-scale production.
 - Development configurations may use localhost services and development CORS settings.
+- The project does not read live river gauges or weather stations; sample beacons and records are labelled as simulated.
+- Alerts are displayed in the app and exported as CAP XML; SMS, email, and push delivery are not implemented.
 
 ---
 

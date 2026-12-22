@@ -187,15 +187,15 @@ export const DatasetsView: React.FC = () => {
       {/* View Header */}
       <div className="view-header">
         <div>
-          <h2>Integrated Dataset Inventory & Model Provenance</h2>
+          <h1>Data and models</h1>
           <p>
-            Real workspace data repositories: IndoFloods Catchment Shapefiles, Gauge Telemetry,
-            Clean RescueNet LoRa SOS records, and Verified Flood Inundation Imagery.
+            The datasets and trained models in the project folder. Catchment shapes and gauge thresholds are <strong>historical</strong> public data; the LoRa SOS
+            records are <strong>simulated</strong>; no dataset here is a live feed. Metrics shown for models describe their own test data only, not real-world performance.
           </p>
         </div>
         <div className="stats-badges">
           <span className="badge">
-            <HardDrive size={14} /> {datasets.length} Active Datasets
+            <HardDrive size={14} /> {datasets.length} datasets
           </span>
           <span className="badge">
             <Database size={14} /> {totalRecords.toLocaleString()} Tabular Records
@@ -291,10 +291,10 @@ export const DatasetsView: React.FC = () => {
                   )}
                   {m.validation_note && (
                     <div className="model-meta-row" style={{ display: 'block', paddingTop: '4px', borderTop: '1px dashed var(--border-color, #334155)' }}>
-                      <span className="badge" style={{ fontSize: '10px', background: 'rgba(56, 189, 248, 0.1)', color: '#38bdf8', padding: '2px 6px', borderRadius: '4px' }}>
+                      <span className="badge" style={{ fontSize: '10px', background: 'rgba(56, 189, 248, 0.1)', color: 'var(--rn-info)', padding: '2px 6px', borderRadius: '4px' }}>
                         Curated Benchmark (Deterministic Water-Level Threshold: &gt;4.21m)
                       </span>
-                      <p style={{ margin: '4px 0 0', fontSize: '11px', color: '#94a3b8' }}>{m.validation_note}</p>
+                      <p style={{ margin: '4px 0 0', fontSize: '11px', color: 'var(--rn-text-dim)' }}>{m.validation_note}</p>
                     </div>
                   )}
                 </>
@@ -315,9 +315,9 @@ export const DatasetsView: React.FC = () => {
       <div className="section-title-bar" style={{ marginTop: '24px', marginBottom: '12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Database size={18} className="text-cyan" />
-          <h3 style={{ margin: 0, fontSize: '15px' }}>Verified Dataset Repositories</h3>
+          <h3 style={{ margin: 0, fontSize: '15px' }}>Datasets in the project folder</h3>
         </div>
-        <span className="font-mono text-xs text-muted">Direct Local Filesystem Provenance</span>
+        <span className="font-mono text-xs text-muted">Read from the server's local files; none is a live feed</span>
       </div>
 
       <div className="datasets-grid">
@@ -730,7 +730,7 @@ export const DatasetsView: React.FC = () => {
                         <span style={{ fontSize: '11px', color: 'var(--accent-amber)', fontWeight: 600 }}>
                           Duplicate File Notice:
                         </span>
-                        <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#e2e8f0' }}>
+                        <p style={{ margin: '2px 0 0', fontSize: '11px', color: 'var(--rn-text)' }}>
                           This file has an identical MD5 hash to <code>{inspectionData.duplicate_of}</code>.
                         </p>
                       </div>
@@ -772,12 +772,12 @@ export const DatasetsView: React.FC = () => {
 
                       {/* Preprocessing Output */}
                       {preprocessingData && (
-                        <div style={{ marginTop: '10px', padding: '8px', background: '#030712', border: '1px solid var(--border-subtle)', borderRadius: '4px' }}>
+                        <div style={{ marginTop: '10px', padding: '8px', background: 'var(--rn-slate-1, #030712)', border: '1px solid var(--border-subtle)', borderRadius: '4px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '4px' }}>
                             <CheckCircle2 size={13} className="text-emerald" />
                             <strong style={{ fontSize: '11px', color: 'var(--accent-emerald)' }}>Preprocessing Validated</strong>
                           </div>
-                          <div style={{ fontSize: '10px', color: '#94a3b8', lineHeight: '1.5' }}>
+                          <div style={{ fontSize: '10px', color: 'var(--rn-text-dim)', lineHeight: '1.5' }}>
                             <div>Target Tensor: <code>{JSON.stringify(preprocessingData.target_tensor_shape)}</code></div>
                             <div>Scale Factor: <code>{preprocessingData.scaling.scale_factor}</code> (Resized: {preprocessingData.scaling.resized_shape[1]}x{preprocessingData.scaling.resized_shape[0]} px)</div>
                             <div>Letterbox Padding: Top/Bottom: {preprocessingData.scaling.letterbox_padding.top}px, Left/Right: {preprocessingData.scaling.letterbox_padding.left}px</div>

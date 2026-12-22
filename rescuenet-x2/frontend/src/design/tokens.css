@@ -1,0 +1,109 @@
+/* RescueNet X 2.0 design tokens: the single source for colour, type, space, shape, elevation and state.
+   Direction: deep navy/slate surfaces, one restrained teal accent, high-contrast data, no decorative gradients.
+   Severity colours mean severity only (never decoration) and are always paired with an icon and a text label. */
+:root {
+  /* ---- surfaces (navy / slate) */
+  --rn-bg: #0a101c;            /* app background */
+  --rn-surface-1: #0f1727;     /* cards, panels */
+  --rn-surface-2: #152034;     /* raised: menus, inputs */
+  --rn-surface-3: #1c2a43;     /* hover, selected rows */
+  --rn-line: #26344f;          /* borders */
+  --rn-line-strong: #3a4c6e;
+
+  /* ---- text (WCAG AA on every surface above) */
+  --rn-text: #f1f5f9;          /* 15:1 on --rn-bg */
+  --rn-text-soft: #c3cede;     /* 10:1 */
+  --rn-text-dim: #93a4bd;      /* 6.5:1: use for secondary labels only */
+
+  /* ---- accent (one teal) and interaction */
+  --rn-accent: #22b8cf;
+  --rn-accent-strong: #0c8197;   /* white text on this is 4.6:1 (was 3.8:1) */
+  --rn-accent-soft: rgba(34, 184, 207, 0.14);
+  --rn-on-accent: #04202a;
+  --rn-notice-error: #fecaca; --rn-notice-info: #d6efff; --rn-notice-ok: #c6f6df; --rn-notice-warn: #fdecb2;
+  --rn-accent-hover: #4ccbdf; --rn-on-danger: #fecaca; --rn-danger-hover: rgba(248, 113, 113, 0.22);
+  --rn-focus: #7dd3fc;
+
+  /* ---- semantic states */
+  --rn-ok: #34d399;   --rn-ok-bg: rgba(52, 211, 153, 0.12);
+  --rn-warn: #fbbf24; --rn-warn-bg: rgba(251, 191, 36, 0.12);
+  --rn-danger: #f87171; --rn-danger-bg: rgba(248, 113, 113, 0.12);
+  --rn-info: #7dd3fc; --rn-info-bg: rgba(125, 211, 252, 0.12);
+
+  /* ---- incident / alert severity (distinct hue AND shape/label; see components/ui/Badges.tsx) */
+  --sev-critical: #ff6b6b; --sev-critical-bg: rgba(255, 107, 107, 0.16);
+  --sev-high: #ff9f43;     --sev-high-bg: rgba(255, 159, 67, 0.16);
+  --sev-moderate: #f7d046; --sev-moderate-bg: rgba(247, 208, 70, 0.14);
+  --sev-low: #6cb6ff;      --sev-low-bg: rgba(108, 182, 255, 0.14);
+
+  /* ---- data provenance */
+  --prov-simulated: #c4a5ff;  --prov-historical: #93a4bd;  --prov-observed: #34d399;
+  --prov-live: #22b8cf;       --prov-stale: #fbbf24;       --prov-unavailable: #f87171;
+
+  /* ---- typography */
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --fs-xs: 0.75rem; --fs-sm: 0.8125rem; --fs-md: 0.9375rem; --fs-lg: 1.125rem; --fs-xl: 1.375rem; --fs-2xl: 1.75rem;
+  --lh-tight: 1.25; --lh-body: 1.5;
+
+  /* ---- spacing (4px scale) */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px; --sp-7: 48px;
+
+  /* ---- shape and elevation */
+  --r-sm: 6px; --r-md: 8px; --r-lg: 12px; --r-pill: 999px;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.45);
+
+  /* ---- component dimensions */
+  --h-control: 40px; --h-control-sm: 32px; --h-topbar: 56px; --w-sidebar: 248px; --w-sidebar-collapsed: 64px;
+  --touch-min: 44px;
+
+  /* ---- states */
+  --focus-ring: 0 0 0 2px var(--rn-bg), 0 0 0 4px var(--rn-focus);
+  --disabled-opacity: 0.5;
+  /* Breakpoints (mirrored in design/tokens.ts): sm 480, md 768, lg 1024, xl 1440 */
+
+  /* ---- legacy variable names used by the existing stylesheets, now resolved from the tokens above */
+  --bg-core: var(--rn-bg); --bg-card: var(--rn-surface-1); --bg-card-elevated: var(--rn-surface-2); --bg-card-hover: var(--rn-surface-3);
+  --border-subtle: var(--rn-line); --border-focus: var(--rn-accent);
+  --text-main: var(--rn-text); --text-muted: var(--rn-text-dim); --text-dim: var(--rn-text-dim); --text-soft: var(--rn-text-soft);
+  --accent-cyan: var(--rn-accent); --accent-blue: var(--sev-low); --accent-emerald: var(--rn-ok); --accent-orange: var(--sev-high);
+  --accent-red: var(--sev-critical); --accent-yellow: var(--sev-moderate); --accent-pink: #f59ac8; --accent-purple: var(--prov-simulated);
+  --surface-1: var(--rn-surface-1); --surface-2: var(--rn-surface-2); --line: var(--rn-line);
+  --radius-sm: var(--r-sm); --radius-md: var(--r-md); --radius-lg: var(--r-lg); --ring: var(--focus-ring);
+}
+
+/* ---- Light theme: same token names, only values change. Chosen by <html data-theme="light"> (lib/theme.ts).
+   Text/surface pairs were chosen for WCAG AA (body text >= 4.5:1). Severity colours stay distinct in hue and are always paired with icons and labels. */
+:root[data-theme="light"] {
+  --rn-bg: #f2f5fa; --rn-surface-1: #ffffff; --rn-surface-2: #eef2f8; --rn-surface-3: #e1e8f2;
+  --rn-line: #d3dbe8; --rn-line-strong: #9fb0c8;
+  --rn-text: #0e1828; --rn-text-soft: #2f4059; --rn-text-dim: #50627c;
+  --rn-accent: #0e7490; --rn-accent-strong: #0b5c74; --rn-accent-soft: rgba(14, 116, 144, 0.1); --rn-on-accent: #ffffff; --rn-focus: #0369a1;
+  --rn-notice-error: #8f1d1d; --rn-notice-info: #07456b; --rn-notice-ok: #045a40; --rn-notice-warn: #6b3d04;
+  --rn-accent-hover: #0b5c74; --rn-on-danger: #b42323; --rn-danger-hover: rgba(180, 35, 35, 0.16);
+  --rn-ok: #046c4e; --rn-ok-bg: rgba(4, 120, 87, 0.1);
+  --rn-warn: #a35a06; --rn-warn-bg: rgba(163, 90, 6, 0.11);
+  --rn-danger: #b42323; --rn-danger-bg: rgba(180, 35, 35, 0.09);
+  --rn-info: #0369a1; --rn-info-bg: rgba(3, 105, 161, 0.09);
+  --sev-critical: #c62828; --sev-critical-bg: rgba(198, 40, 40, 0.1);
+  --sev-high: #a34a08; --sev-high-bg: rgba(163, 74, 8, 0.11);
+  --sev-moderate: #7a5f00; --sev-moderate-bg: rgba(138, 109, 0, 0.12);
+  --sev-low: #1d5fa8; --sev-low-bg: rgba(29, 95, 168, 0.1);
+  --prov-simulated: #6d3fc0; --prov-historical: #50627c; --prov-observed: #047857;
+  --prov-live: #0e7490; --prov-stale: #a35a06; --prov-unavailable: #b42323;
+  --shadow-1: 0 1px 2px rgba(15, 30, 55, 0.14); --shadow-2: 0 8px 24px rgba(15, 30, 55, 0.18);
+  --rn-deep: #ffffff;
+  --rn-slate-1: var(--rn-surface-2); --rn-slate-2: var(--rn-surface-3);
+  --rn-ov-1: rgba(15, 30, 55, 0.1);
+  --rn-ov-015: rgba(15, 30, 55, 0.015);
+  --rn-ov-02: rgba(15, 30, 55, 0.02);
+  --rn-ov-03: rgba(15, 30, 55, 0.03);
+  --rn-ov-04: rgba(15, 30, 55, 0.04);
+  --rn-ov-05: rgba(15, 30, 55, 0.05);
+  --rn-ov-06: rgba(15, 30, 55, 0.06);
+  --rn-ov-08: rgba(15, 30, 55, 0.08);
+  --accent-pink: #b4326e;
+  --surface-1: var(--rn-surface-1); --surface-2: var(--rn-surface-2); --line: var(--rn-line); --text-soft: var(--rn-text-soft);
+  --ring: var(--focus-ring);
+}

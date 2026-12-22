@@ -9,11 +9,11 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_roles
+from app.api.deps import require_permission
+from app.core.permissions import P, PRIVILEGED_ROLES
 from app.core.config import settings
-from app.core.security import verify_password
 from app.db.session import get_db
-from app.models.entities import Alert, AuditLog, Beacon, Facility, Incident, RescueTeam, SupervisorTask, User, Volunteer
+from app.models.entities import Alert, AuditLog, Beacon, Facility, Incident, MfaCredential, RescueTeam, SupervisorTask, User, Volunteer
 
 router = APIRouter()
 
@@ -29,7 +29,7 @@ def _dir_size_mb(path) -> float:
     return round(total / 1e6, 2)
 
 
-@router.get("/", dependencies=[Depends(require_roles("ADMIN"))])
+@router.get("/", dependencies=[Depends(require_permission(P.SYSTEM_DIAGNOSTICS))])
 def diagnostics(db: Session = Depends(get_db)) -> Dict[str, Any]:
     from app.ml.flood_model import flood_ml_service
     from app.services.ollama_service import ollama_supervisor_service
@@ -49,20 +49,16 @@ def diagnostics(db: Session = Depends(get_db)) -> Dict[str, Any]:
     }
 
     # ---- accounts
-    demo_names = ["admin", "commander", "operator", "officer", "volunteer", "citizen"]
-    still_demo = [
-        u.username for u in db.query(User).filter(User.username.in_(demo_names), User.is_active.is_(True)).all()
-        if verify_password(settings.DEMO_USER_PASSWORD, u.password_hash)
-    ]
-    if still_demo:
-        warnings.append(
-            f"{len(still_demo)} active accounts still use the documented demo password ({', '.join(still_demo)}). "
-            "Change their passwords or disable them in the Admin Console before any real use."
-        )
+    demo_active = db.query(func.count(User.id)).filter(User.is_demo.is_(True), User.is_active.is_(True)).scalar() or 0
+    if demo_active:
+        warnings.append(f"{demo_active} active development-fixture (demo) account(s) exist. They must not exist in a real deployment: "
+                        "run scripts/disable_demo_accounts.py (dry run first).")
     if settings.SEED_DEMO_USERS:
-        warnings.append("SEED_DEMO_USERS is on: demo accounts are created on an empty database.")
-    if not settings.JWT_SECRET:
-        warnings.append("JWT_SECRET is not set: a random secret is kept in backend/.jwt_secret. Set JWT_SECRET to keep sessions valid across machines.")
+        warnings.append("SEED_DEMO_USERS is on: simulated demo accounts are created on an empty development database.")
+    from app.services import startup_checks
+    for f in startup_checks.evaluate():
+        if f.level == startup_checks.WARNING:
+            warnings.append(f"{f.code}: {f.message}")
     if not settings.LORA_GATEWAY_KEY:
         warnings.append("LORA_GATEWAY_KEY is not set: anyone who can reach /api/incidents/lora can create SOS incidents.")
 
@@ -75,7 +71,8 @@ def diagnostics(db: Session = Depends(get_db)) -> Dict[str, Any]:
         warnings.append("Flood photo models are not installed: run python scripts/download_vision_model.py.")
 
     return {
-        "runtime": {"python": sys.version.split()[0], "platform": platform.platform(), "debug": settings.DEBUG},
+        "runtime": {"python": sys.version.split()[0], "platform": platform.platform(), "debug": settings.DEBUG,
+            "environment": settings.RESCUENET_ENV},
         "database": {"url_kind": settings.DATABASE_URL.split(":")[0], "tables": tables, "incidents_by_data_label": by_label},
         "flood_model": {
             "loaded": flood_ml_service.model is not None,
@@ -91,6 +88,12 @@ def diagnostics(db: Session = Depends(get_db)) -> Dict[str, Any]:
             "jwt_secret_from_env": bool(settings.JWT_SECRET),
             "lora_gateway_key_set": bool(settings.LORA_GATEWAY_KEY),
             "cors_origins": settings.CORS_ORIGINS,
+            # Counts and booleans only. Never a secret, a key, a code or a user name.
+            "mfa": {"mfa_key_configured": bool(settings.MFA_ENCRYPTION_KEYS),
+                    "enrolled_accounts": db.query(MfaCredential).filter(MfaCredential.status == "ACTIVE").count(),
+                    "pending_enrolments": db.query(MfaCredential).filter(MfaCredential.status == "PENDING").count(),
+                    "privileged_accounts_without_mfa": db.query(User).filter(User.role.in_(list(PRIVILEGED_ROLES)), User.is_active.is_(True))
+                    .filter(~User.id.in_(db.query(MfaCredential.user_id).filter(MfaCredential.status == "ACTIVE"))).count()},
         },
         "storage": {"uploads_mb": _dir_size_mb(settings.UPLOAD_DIR), "flood_images_dir_exists": settings.FLOOD_IMG_DIR.exists()},
         "warnings": warnings,

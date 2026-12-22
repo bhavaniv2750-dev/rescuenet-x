@@ -1,8 +1,12 @@
+import { AuthImage } from '../UI/AuthImage';
+import type { ReportReceiptData } from '../UI/ReportReceipt';
+import { prepareImage, MAX_UPLOAD_BYTES } from '../../lib/image';
 import React, { useState, useEffect } from 'react';
-import { api, assetUrl } from '../../api/client';
+import { api } from '../../api/client';
 import type { Incident, WaterDepth } from '../../api/types';
 import { cleanMessage, toast } from '../../lib/toast';
 import { FloodPhotoAnalysis } from '../Vision/FloodPhotoAnalysis';
+import { InteractiveMap } from '../Map/InteractiveMap';
 import { actionsFor, humanStatus, statusPillClass } from '../../lib/lifecycle';
 import {
   AlertTriangle,
@@ -23,7 +27,7 @@ import {
 } from 'lucide-react';
 
 interface IncidentReportViewProps {
-  onSuccess: () => void;
+  onSuccess: (receipt?: ReportReceiptData) => void;
   /** Citizens, volunteers and officers can file a report but cannot browse everyone's reports. */
   intakeOnly?: boolean;
 }
@@ -53,7 +57,6 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
   const [waterDepth, setWaterDepth] = useState<WaterDepth>('UNKNOWN');
   const [analyzingPhoto, setAnalyzingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
-  const [brokenImage, setBrokenImage] = useState<string | null>(null);
 
   // Image Upload State
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -98,18 +101,19 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
 
   // Handle local file selection and immediate backend upload
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const original = e.target.files?.[0];
+    if (!original) return;
 
-    // Validate size (10 MB limit)
-    if (file.size > 10 * 1024 * 1024) {
-      setUploadError('File size exceeds the 10MB limit.');
+    // Phone photos are often over the 5 MB limit: shrink in the browser first (JPEG/PNG/WebP only).
+    let file: File;
+    try {
+      file = await prepareImage(original);
+    } catch (err: any) {
+      setUploadError(err.message || 'That photo could not be prepared.');
       return;
     }
-
-    // Validate type
-    if (!file.type.startsWith('image/')) {
-      setUploadError('Please select a valid image file (PNG, JPG, WEBP, GIF).');
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setUploadError('Photos must be 5 MB or smaller.');
       return;
     }
 
@@ -142,6 +146,16 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
     setUploadError(null);
   };
 
+  const [showPicker, setShowPicker] = useState(false);
+  const [locNote, setLocNote] = useState<string | null>(null);
+  const useMyLocation = () => {
+    if (!navigator.geolocation) { setLocNote('Your browser cannot share your location. Choose a preset, pick on the map or type coordinates.'); return; }
+    setLocNote('Asking your device for its location…');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { setLatitude(Number(pos.coords.latitude.toFixed(5))); setLongitude(Number(pos.coords.longitude.toFixed(5))); setLocNote(`Location set (accuracy about ${Math.round(pos.coords.accuracy)} m).`); },
+      () => setLocNote('Location was not shared. Choose a preset, pick on the map or type coordinates.'),
+      { enableHighAccuracy: true, timeout: 10000 });
+  };
   const handlePresetSelect = (preset: typeof PRESET_LOCATIONS[0]) => {
     setArea(`${preset.name}, Bengaluru`);
     setLatitude(preset.lat);
@@ -170,9 +184,10 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
         reported_water_depth: waterDepth,
       });
 
-      setSubmittedNotice(
-        `Incident ${newInc.id} registered and persisted to database. Queued for responder triage.`
-      );
+      setSubmittedNotice('Your report was received and queued for responder triage.');
+      const receipt = newInc.tracking_code && newInc.public_ref
+        ? { ref: newInc.public_ref, code: newInc.tracking_code, warnings: newInc.photo_warnings || [] }
+        : undefined;
       setTitle('');
       setDescription('');
       setReporterName('');
@@ -181,10 +196,12 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
       handleRemoveImage();
 
       // Refresh data
-      onSuccess();
-      await fetchIncidents();
-      setSelectedIncident(newInc);
-      setActiveTab('directory');
+      onSuccess(receipt);
+      if (!intakeOnly) {
+        await fetchIncidents();
+        setSelectedIncident(newInc);
+        setActiveTab('directory');
+      }
     } catch (err: any) {
       toast.error(`Could not submit: ${cleanMessage(err)}`);
     } finally {
@@ -218,17 +235,12 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
     }
   };
 
-  const resolveImageSource = (url?: string | null) => {
-    if (!url) return null;
-    return assetUrl(url);
-  };
-
   return (
     <div className="incident-management-container" style={{ maxWidth: '1200px', margin: '0 auto' }}>
       {/* View Header */}
       <div className="view-header">
         <div>
-          <h2>Incident Reporting, Triage & Verification</h2>
+          <h1>{intakeOnly ? 'Report an emergency' : 'Incident intake and verification'}</h1>
           <p>
             {intakeOnly
               ? 'Tell the rescue control room what is happening and where. If anyone is in immediate danger, call 112 first.'
@@ -338,6 +350,18 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
               </div>
             </div>
 
+            <div className="loc-tools">
+              <button type="button" className="rn-btn rn-btn-secondary rn-btn-sm" onClick={useMyLocation}><MapPin size={14} aria-hidden="true" /> Use my current location</button>
+              <button type="button" className="rn-btn rn-btn-secondary rn-btn-sm" aria-expanded={showPicker} onClick={() => setShowPicker((v) => !v)}>{showPicker ? 'Hide map' : 'Pick on map'}</button>
+              {locNote && <span className="rn-field-hint" role="status">{locNote}</span>}
+            </div>
+            {showPicker && (
+              <div className="loc-picker">
+                <InteractiveMap height="280px" zoom={12} center={[Number.isFinite(latitude) ? latitude : 12.9716, Number.isFinite(longitude) ? longitude : 77.5946]}
+                  onMapClick={(c) => { setLatitude(Number(c.lat.toFixed(5))); setLongitude(Number(c.lng.toFixed(5))); setLocNote('Location set from the map. Check the coordinates below.'); }} />
+              </div>
+            )}
+
             <div className="form-row">
               <label>
                 GPS Latitude *
@@ -424,7 +448,7 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
                 border: '1px dashed #334155',
                 borderRadius: '8px',
                 padding: '16px',
-                background: 'rgba(15, 23, 42, 0.6)',
+                background: 'var(--rn-slate-1, rgba(15, 23, 42, 0.6))',
                 marginBottom: '16px',
               }}
             >
@@ -433,7 +457,7 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
                   <Camera size={18} className="text-cyan" />
                   <strong>Attach Photographic Disaster Observation</strong>
                 </div>
-                <span className="text-xs text-muted">JPG, PNG, WEBP (Max 10MB)</span>
+                <span className="text-xs text-muted">JPG, PNG or WebP, up to 5 MB (large photos are resized automatically)</span>
               </div>
 
               {!imagePreview ? (
@@ -441,7 +465,7 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
                   <input
                     type="file"
                     id="incident-file-input"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    accept="image/jpeg,image/png,image/webp"
                     style={{ display: 'none' }}
                     onChange={handleFileChange}
                   />
@@ -456,7 +480,7 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
                       cursor: 'pointer',
                       border: '1px solid #1e293b',
                       borderRadius: '6px',
-                      background: 'rgba(30, 41, 59, 0.4)',
+                      background: 'var(--rn-slate-2, rgba(30, 41, 59, 0.4))',
                     }}
                   >
                     <Upload size={24} className="text-muted" style={{ marginBottom: '8px' }} />
@@ -507,7 +531,7 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
                   <button
                     type="button"
                     className="btn-secondary"
-                    style={{ color: '#ef4444', borderColor: '#ef4444' }}
+                    style={{ color: 'var(--sev-critical)', borderColor: 'var(--sev-critical)' }}
                     onClick={handleRemoveImage}
                   >
                     <Trash2 size={14} /> Remove
@@ -540,12 +564,12 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
 
       {/* TAB 2: DIRECTORY & DETAIL VIEW */}
       {activeTab === 'directory' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '400px 1fr', gap: '20px' }}>
+        <div className="incident-dir">
           {/* Left Column: Filter & List */}
-          <div className="panel" style={{ display: 'flex', flexDirection: 'column', height: '700px' }}>
+          <div className="panel incident-dir-list">
             <div style={{ marginBottom: '12px' }}>
               <div style={{ position: 'relative', marginBottom: '8px' }}>
-                <Search size={14} style={{ position: 'absolute', left: '10px', top: '10px', color: '#64748b' }} />
+                <Search size={14} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--rn-text-dim)' }} />
                 <input
                   type="text"
                   placeholder="Search incidents by ID, title, or area..."
@@ -591,14 +615,14 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
                       style={{
                         padding: '12px',
                         borderRadius: '6px',
-                        background: isSelected ? 'rgba(8, 145, 178, 0.15)' : 'rgba(15, 23, 42, 0.6)',
+                        background: isSelected ? 'rgba(8, 145, 178, 0.15)' : 'var(--rn-slate-1, rgba(15, 23, 42, 0.6))',
                         border: isSelected ? '1px solid #0891b2' : '1px solid rgba(255, 255, 255, 0.05)',
                         cursor: 'pointer',
                         transition: 'all 0.15s ease',
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                        <span className="font-mono font-bold text-xs" style={{ color: '#38bdf8' }}>
+                        <span className="font-mono font-bold text-xs" style={{ color: 'var(--rn-accent)' }}>
                           {inc.id}
                         </span>
                         <span
@@ -609,20 +633,20 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
                         </span>
                       </div>
 
-                      <div style={{ fontSize: '13px', fontWeight: 600, color: '#f1f5f9', marginBottom: '4px' }}>
+                      <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--rn-text)', marginBottom: '4px' }}>
                         {inc.title}
                       </div>
 
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#94a3b8' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--rn-text-dim)' }}>
                         <span>📍 {inc.area}</span>
-                        <span style={{ color: inc.severity === 'CRITICAL' ? '#ef4444' : '#f59e0b' }}>
+                        <span style={{ color: inc.severity === 'CRITICAL' ? 'var(--sev-critical)' : 'var(--sev-high)' }}>
                           {inc.severity}
                         </span>
                       </div>
 
-                      <div style={{ display: 'flex', gap: '8px', marginTop: '6px', alignItems: 'center', fontSize: '10px', color: '#64748b' }}>
+                      <div style={{ display: 'flex', gap: '8px', marginTop: '6px', alignItems: 'center', fontSize: '10px', color: 'var(--rn-text-dim)' }}>
                         <span>{isCitizen ? '👤 Citizen Report' : '📡 MESH Telemetry'}</span>
-                        {inc.image_url && <span style={{ color: '#06b6d4' }}>📷 Photo Attached</span>}
+                        {inc.image_url && <span style={{ color: 'var(--rn-accent)' }}>📷 Photo Attached</span>}
                       </div>
                     </div>
                   );
@@ -651,13 +675,13 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
                         className="status-pill"
                         style={{
                           background: selectedIncident.severity === 'CRITICAL' ? 'rgba(239, 68, 68, 0.2)' : 'rgba(245, 158, 11, 0.2)',
-                          color: selectedIncident.severity === 'CRITICAL' ? '#ef4444' : '#f59e0b',
+                          color: selectedIncident.severity === 'CRITICAL' ? 'var(--sev-critical)' : 'var(--sev-high)',
                         }}
                       >
                         {selectedIncident.severity}
                       </span>
                     </div>
-                    <h3 style={{ margin: 0, fontSize: '18px', color: '#f8fafc' }}>
+                    <h3 style={{ margin: 0, fontSize: '18px', color: 'var(--rn-text)' }}>
                       {selectedIncident.title}
                     </h3>
                   </div>
@@ -693,7 +717,7 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
 
                   <div className="stat-card">
                     <span className="stat-label">People Requiring Rescue</span>
-                    <span className="stat-value" style={{ fontSize: '16px', color: '#ef4444', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <span className="stat-value" style={{ fontSize: '16px', color: 'var(--sev-critical)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                       <Users size={16} /> {selectedIncident.people_affected} Civilians
                     </span>
                     <span className="text-xs text-muted" style={{ marginTop: '4px' }}>
@@ -727,12 +751,12 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
 
                 {/* Description */}
                 <div style={{ marginBottom: '20px' }}>
-                  <h4 style={{ fontSize: '13px', color: '#94a3b8', textTransform: 'uppercase', marginBottom: '8px' }}>
+                  <h4 style={{ fontSize: '13px', color: 'var(--rn-text-dim)', textTransform: 'uppercase', marginBottom: '8px' }}>
                     Field Situation Report
                   </h4>
                   <div
                     style={{
-                      background: 'rgba(15, 23, 42, 0.7)',
+                      background: 'var(--rn-slate-1, rgba(15, 23, 42, 0.7))',
                       padding: '14px',
                       borderRadius: '6px',
                       fontSize: '13px',
@@ -747,7 +771,7 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
 
                 {/* Attached Photographic Evidence */}
                 <div>
-                  <h4 style={{ fontSize: '13px', color: '#94a3b8', textTransform: 'uppercase', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <h4 style={{ fontSize: '13px', color: 'var(--rn-text-dim)', textTransform: 'uppercase', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <ImageIcon size={14} /> Photographic Field Evidence
                   </h4>
                   {selectedIncident.image_url ? (
@@ -763,18 +787,11 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
                         alignItems: 'center',
                       }}
                     >
-                      {brokenImage === selectedIncident.image_url ? (
-                        <div style={{ padding: '24px', color: '#64748b', fontSize: '13px' }}>
-                          The attached photo could not be loaded.
-                        </div>
-                      ) : (
-                        <img
-                          src={resolveImageSource(selectedIncident.image_url) || ''}
-                          alt={`Observation for ${selectedIncident.id}`}
-                          style={{ maxWidth: '100%', maxHeight: '360px', objectFit: 'contain' }}
-                          onError={() => setBrokenImage(selectedIncident.image_url || null)}
-                        />
-                      )}
+                      <AuthImage
+                        src={selectedIncident.image_url}
+                        alt={`Observation for ${selectedIncident.id}`}
+                        style={{ maxWidth: '100%', maxHeight: '360px', objectFit: 'contain' }}
+                      />
                     </div>
                   ) : null}
                   {selectedIncident.image_url && (
@@ -795,10 +812,10 @@ export const IncidentReportView: React.FC<IncidentReportViewProps> = ({ onSucces
                       style={{
                         padding: '24px',
                         borderRadius: '6px',
-                        background: 'rgba(15, 23, 42, 0.4)',
+                        background: 'var(--rn-slate-1, rgba(15, 23, 42, 0.4))',
                         border: '1px dashed #334155',
                         textAlign: 'center',
-                        color: '#64748b',
+                        color: 'var(--rn-text-dim)',
                         fontSize: '13px',
                       }}
                     >

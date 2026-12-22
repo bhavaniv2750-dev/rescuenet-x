@@ -25,6 +25,7 @@ export interface Incident {
   photo_analysis?: Partial<VisionAnalysis> | null;
   incident_type?: string;
   image_url?: string | null;
+  public_ref?: string | null;
   reporter_name?: string | null;
   reporter_contact?: string | null;
   device_battery_pct?: number | null;
@@ -152,6 +153,7 @@ export interface FloodPredictionResult {
   data_source: string;
   evaluation_metrics: {
     model_architecture: string;
+    evaluation_version?: number;
     training_samples: number;
     test_samples: number;
     accuracy: number;
@@ -447,7 +449,7 @@ export interface VisionAnalysis {
 
 export type WaterDepth = 'ANKLE' | 'KNEE' | 'WAIST' | 'CHEST_OR_DEEPER' | 'UNKNOWN';
 
-export type Role = 'ADMIN' | 'COMMANDER' | 'OPERATOR' | 'RESCUE_OFFICER' | 'VOLUNTEER' | 'CITIZEN';
+export type Role = 'ADMIN' | 'DEVELOPER' | 'COMMANDER' | 'OPERATOR' | 'RESCUE_OFFICER' | 'VOLUNTEER' | 'CITIZEN';
 export type PortalId = 'public' | 'operations' | 'admin';
 
 export interface AuthUser {
@@ -457,23 +459,81 @@ export interface AuthUser {
   email?: string | null;
   phone?: string | null;
   role: Role;
+  /** What this role may do. Informational: the API enforces it on every call. */
+  permissions?: string[];
+  email_verified?: boolean;
+  phone_verified?: boolean;
+  /** Temporary password: only the password-change screen works until this is cleared. */
+  password_change_required?: boolean;
+  mfa_required?: boolean;
+  mfa_enabled?: boolean;
+  /** MFA_ENROLLMENT_PENDING, MFA_CHALLENGE_PENDING, PASSWORD_CHANGE_PENDING, CONTACT_VERIFICATION_PENDING or AUTHENTICATED. */
+  auth_state?: string;
+  /** Experience, capabilities and navigation as decided by the server. */
+  workspace?: Workspace | null;
   portal: PortalId | '';
   team_id?: string | null;
+  agency_id?: number | null;
   volunteer_id?: string | null;
   volunteer_verified?: boolean | null;
   is_active: boolean;
 }
 
+/** Backend-decided workspace (S6). Identifiers and booleans only; the API still authorises every request. */
+export interface WorkspaceNavItem { id: string; label: string; path: string }
+export interface Workspace {
+  experience: 'PUBLIC' | 'PROFESSIONAL';
+  authenticated: boolean;
+  activation: { state: string; complete: boolean; restricted_reason: string | null; remaining_steps: string[] };
+  assurance: { level: 'NONE' | 'PASSWORD' | 'MFA'; mfa_enabled: boolean; mfa_required: boolean; recent_mfa: boolean };
+  agency_id: number | null;
+  team_id: string | null;
+  capabilities: Record<string, boolean>;
+  navigation: { sections: { id: string; title: string; items: WorkspaceNavItem[] }[]; ids: string[]; home: string | null; home_id: string | null };
+  known_paths: string[];
+}
+
+export interface AgencyRow {
+  id: number; name: string; agency_type: string; region: string | null; is_active: boolean;
+  created_at: string; updated_at: string; personnel_count: number; team_count: number;
+  teams?: { id: string; name: string }[]; personnel?: { id: number; username: string; full_name: string; role: Role }[];
+}
+export interface InvitationRow {
+  id: number; role: Role; recipient: string; agency: string | null; team_id: string | null;
+  status: 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED'; created_at: string; expires_at: string; created_by: string;
+}
+
+export interface InvitationPreview {
+  role: Role;
+  agency: string | null;
+  /** Masked address the invitation was issued to. */
+  recipient: string;
+  expires_at: string;
+  steps: string[];
+}
+
 export interface TokenResponse {
+  status?: 'authenticated';
   access_token: string;
   token_type: string;
+  /** Seconds until the access token expires (the refresh token is an HttpOnly cookie and is never in the body). */
+  expires_in: number;
+  csrf_token: string;
   user: AuthUser;
+}
+
+export interface SessionInfo {
+  id: string;
+  created_at: string;
+  last_used_at: string;
+  expires_at: string;
+  user_agent?: string | null;
+  remember: boolean;
+  current: boolean;
 }
 
 export interface PortalInfo {
   demo_mode: boolean;
-  demo_accounts: { portal: PortalId; username: string; role: Role; label: string }[];
-  demo_password: string | null;
   portals: { id: PortalId; name: string; roles: Role[]; self_signup: boolean }[];
 }
 
@@ -486,4 +546,48 @@ export interface RegisterPayload {
   email?: string;
   skills?: string;
   area?: string;
+}
+
+export interface Capabilities {
+  environment: 'development' | 'production';
+  email_delivery: { transport: 'DEV_OUTBOX' | 'SMTP' | 'DISABLED'; delivers_to_real_mailboxes: boolean };
+  sms_delivery: { transport: string; delivers_to_real_phones: boolean };
+  phone_verification_available: boolean;
+}
+
+export interface DevOutboxMessage {
+  id: number;
+  channel: string;
+  purpose: string;
+  to: string;
+  subject: string | null;
+  body: string | null;
+  created_at: string;
+  delivery_status: string;
+}
+
+/** Password step passed but the account has MFA: no session yet, only a short-lived challenge. */
+export interface MfaChallengeResponse {
+  status: 'mfa_required';
+  challenge_token: string;
+  expires_in: number;
+  methods: string[];
+}
+
+export interface MfaStatus {
+  required: boolean;
+  enabled: boolean;
+  enrollment_pending: boolean;
+  recovery_codes_remaining: number;
+  auth_state: string;
+  can_disable: boolean;
+}
+
+export interface MfaEnrollStart {
+  secret: string;
+  otpauth_uri: string;
+  qr_svg_data_uri: string;
+  issuer: string;
+  account: string;
+  notice: string;
 }
