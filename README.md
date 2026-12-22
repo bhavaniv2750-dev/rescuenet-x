@@ -61,7 +61,7 @@ The system supports the workflow from **flood-risk assessment → incident verif
 The sign-in experience separates citizen and volunteer accounts from staff accounts. Visitors can also read public information and report an emergency without signing in.
 
 - Citizens and volunteers can register themselves. Volunteers must be verified by staff before being assigned to a rescue.
-- Operator, commander, rescue officer, admin, and developer accounts are created by invitation. The first administrator is bootstrapped on the server with `backend/scripts/bootstrap_admin.py`; staff invitations are managed with `backend/scripts/account_admin.py`.
+- Operator, commander, rescue officer, and additional admin/developer accounts are created by invitation. The first administrator is bootstrapped on the server with `backend/scripts/bootstrap_admin.py`; staff invitations are managed with `backend/scripts/account_admin.py`.
 - Invited users choose their own password, verify their contact address, and enroll in multi-factor authentication before using protected functions.
 - Sessions support server-side revocation and rotating refresh tokens. Authentication, account, and operational actions are recorded for audit.
 - A commander approval gate remains required for incidents involving 5 or more people or with HIGH or CRITICAL severity.
